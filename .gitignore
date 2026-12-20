@@ -1,0 +1,8 @@
+# Raw data are not redistributed here; download them (see data/README.md)
+data/*.csv
+data/*.docx
+results/
+figures/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
