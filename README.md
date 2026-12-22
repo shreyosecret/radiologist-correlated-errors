@@ -118,7 +118,7 @@ Bootstrap interval endpoints can move by about ±0.01 between runs and versions.
 
 ## AI use
 
-Claude (Anthropic) proposed the study idea, chose the methods and source studies, and wrote the analysis code, figures and text. S. Ghosh selected the project and directed the work. The authors are responsible for the content.
+The core idea extends S. Ghosh's earlier framework for correlated verifier errors (Ghosh 2026, doi:10.31224/8787). Claude (Anthropic) suggested applying it to breast screening, chose the methods and source studies, and wrote the analysis code, figures and text. S. Ghosh selected and directed the work. Both authors independently checked the results and statistics, approved the final version, and are responsible for the content.
 
 ## References
 
