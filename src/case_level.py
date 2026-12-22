@@ -56,15 +56,19 @@ def csaw(path, rng):
             .agg(x_case=("x_case", "first"), x_age=("x_age", "first"), timing=("rad_timing", "first"),
                  r1=("rad_r1", "first"), r2=("rad_r2", "first"), dens=("libra_percentdensity", "mean"))
             .reset_index())
-    can = ex[(ex.x_case == 1) & ex.timing.isin([1, 2])].dropna(subset=["r1", "r2"])
+    eligible = ex[(ex.x_case == 1) & ex.timing.isin([1, 2])]
+    no_read = eligible[eligible.r1.isna() | eligible.r2.isna()]
+    can = eligible.dropna(subset=["r1", "r2"])
     can = can.sort_values(["anon_patientid", "timing"]).groupby("anon_patientid").head(1)
     med = can.dens.median()
 
-    def weighted(d):
-        # mix screen-detected and interval cancers at Salim's interval share
+    def weighted(d, share=SALIM_INTERVAL_SHARE):
+        # Re-mix screen-detected and interval cancers at a chosen interval share.
+        # CAUTION: almost all joint misses are interval cancers, so this share largely
+        # determines phi (see the share curve below). Always report phi_raw beside it.
         ps = np.array(cells(d[d.timing == 1].r1 == 0, d[d.timing == 1].r2 == 0), float)
         pi = np.array(cells(d[d.timing == 2].r1 == 0, d[d.timing == 2].r2 == 0), float)
-        return (1 - SALIM_INTERVAL_SHARE) * ps / ps.sum() + SALIM_INTERVAL_SHARE * pi / pi.sum()
+        return (1 - share) * ps / ps.sum() + share * pi / pi.sum()
 
     def boot(d):
         out = []
@@ -74,13 +78,25 @@ def csaw(path, rng):
                 out.append(phi(weighted(bs)))
         return np.nanpercentile(out, [2.5, 97.5])
 
+    rng_raw = np.random.default_rng(SEED + 1)
     rows = []
     for name, d in [("All", can), ("Dense (above median)", can[can.dens > med]), ("Non-dense", can[can.dens <= med])]:
         raw = cells(d.r1 == 0, d.r2 == 0)
         lo, hi = boot(d)
+        rlo, rhi = multinomial_ci(raw, rng_raw)
         rows.append(dict(dataset="CSAW-CC", group=name, n=len(d), interval_share=round((d.timing == 2).mean(), 3),
                          both_miss_raw=round(raw[3] / sum(raw), 3), phi_raw=round(phi(raw), 3),
+                         phi_raw_low=round(rlo, 3), phi_raw_high=round(rhi, 3),
+                         both_miss_matched=round(weighted(d)[3], 3),
                          phi_matched=round(phi(weighted(d)), 3), ci_low=round(lo, 3), ci_high=round(hi, 3)))
+    rows.append(dict(dataset="CSAW-CC sample", eligible_cancer_exams=len(eligible),
+                     missing_a_read_screen_detected=int((no_read.timing == 1).sum()),
+                     missing_a_read_interval=int((no_read.timing == 2).sum()), analysed=len(can),
+                     interval_share_all_eligible=round((eligible.timing == 2).mean(), 3)))
+    rows.append(dict(dataset="CSAW-CC share curve",
+                     phi_by_interval_share={f"{s:.3f}": round(phi(weighted(can, s)), 3)
+                                            for s in (0.05, 0.10, SALIM_INTERVAL_SHARE, 0.25, (eligible.timing == 2).mean(),
+                                                      (can.timing == 2).mean())}))
     return rows
 
 

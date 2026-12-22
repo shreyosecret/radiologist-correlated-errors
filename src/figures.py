@@ -88,25 +88,25 @@ fig.tight_layout(); fig.savefig("figures/fig4_automation_bias.png", dpi=200); pl
 # Figure 5: case-level check
 if os.path.exists("results/case_level_results.json"):
     C = json.load(open("results/case_level_results.json"))
-    cs = {r["group"]: r for r in C if r["dataset"] == "CSAW-CC"}
+    al = [r for r in C if r["dataset"] == "CSAW-CC" and r["group"] == "All"][0]
     pr = [r for r in C if r["dataset"] == "PRAIM" and r["group"].startswith("Control")][0]
     t = R["two_radiologists"]
-    rows = [("Salim totals, rebuilt", t["phi"], *t["ci"], "rebuilt", GREY)]
-    rows += [(lab, cs[g]["phi_matched"], cs[g]["ci_low"], cs[g]["ci_high"], "real", GREY)
-             for lab, g in [("CSAW-CC case reads", "All"), ("   dense breasts", "Dense (above median)"), ("   non-dense", "Non-dense")]]
+    rows = [("Salim, rebuilt (16% interval)", t["phi"], *t["ci"], "rebuilt", GREY),
+            ("CSAW-CC, as recorded (36%)", al["phi_raw"], al["phi_raw_low"], al["phi_raw_high"], "real", GREY),
+            ("CSAW-CC, reweighted to 16%", al["phi_matched"], al["ci_low"], al["ci_high"], "rebuilt", GREY)]
     rows += [("Pooled, rebuilt", pooled["rho"], pooled["lo"], pooled["hi"], "rebuilt", RED),
              ("PRAIM case reads*", pr["phi"], pr["ci_low"], pr["ci_high"], "trunc", RED)]
     fig, ax = plt.subplots(figsize=(6.5, 4.2))
-    yb = np.array([7.4, 6.4, 5.6, 4.8, 2.3, 1.3])
+    yb = np.array([7.2, 6.1, 5.0, 2.3, 1.3])
     for yi, (lab, v, lo, hi, kind, col) in zip(yb, rows):
         ax.hlines(yi, lo, hi, color=col, lw=3)
         ax.plot(v, yi, "D" if kind == "rebuilt" else ("o" if kind == "trunc" else "s"), color=col, ms=9,
                 mfc="white" if kind in ("rebuilt", "trunc") else col, mew=2)
-        ax.text(0.80, yi, f"{v:.2f} [{lo:.2f}, {hi:.2f}]", va="center")
+        ax.text(0.88, yi, f"{v:.2f} [{lo:.2f}, {hi:.2f}]", va="center")
     ax.text(0.03, 8.2, "Two radiologists", color=GREY, fontweight="bold")
     ax.text(0.03, 3.1, "Radiologist vs AI", color=RED, fontweight="bold")
     ax.axvline(0, color=GREY, lw=1); ax.axhline(3.7, color="#d0d0d0", lw=1)
-    ax.set_yticks(yb); ax.set_yticklabels([x[0] for x in rows]); ax.set_xlim(-0.05, 1.25); ax.set_ylim(0.6, 8.7)
+    ax.set_yticks(yb); ax.set_yticklabels([x[0] for x in rows]); ax.set_xlim(-0.05, 1.35); ax.set_xticks([0, 0.2, 0.4, 0.6, 0.8]); ax.set_ylim(0.6, 8.7)
     ax.set_xlabel("Correlation of misses, ρ (95% CI)\n*PRAIM: screen-detected cancers only (selection bias)")
     fig.tight_layout(); fig.savefig("figures/fig5_case_level.png", dpi=200); plt.close(fig)
 else:

@@ -138,6 +138,8 @@ def main():
     bs = boot_phi(rr_p, SALIM["n"])
     out["two_radiologists"] = dict(phi=rho_from_margins(r1, r2, q), ci=np.nanpercentile(bs, [2.5, 97.5]).tolist(),
                                    tetrachoric=tetrachoric(rr_p))
+    g2_ind, g2_obs = gain_either(0, r1, r2), gain_either(rho_from_margins(r1, r2, q), r1, r2)
+    out["two_radiologists"].update(gain_independent=g2_ind, gain_observed=g2_obs, share_of_gain_lost=1 - g2_obs / g2_ind)
 
     # ---- headline numbers (Salim)
     rho = rho_from_margins(m_h, m_a, p11)
@@ -151,12 +153,19 @@ def main():
                         arbiter95_gain_observed=sens_arbiter(rho, 0.95, m_h, m_a) - SALIM["sens_r"])
     out["break_even_very_experienced_80pct"] = break_even_ai_accuracy(0.80, DRATSCH_VERY["right"], DRATSCH_VERY["wrong"])
 
-    # ---- Monte Carlo check of the gain formula (2 million simulated cancers per rho)
+    # ---- Code check: simulate two correlated "suspicion scores" case by case, threshold them, and
+    # compare the simulated gain with the formula. The scores never use the phi formula. The formula is
+    # an algebraic identity, so this tests the code; it is not evidence about real readers.
     mc = []
-    for r in (0.0, 0.25, 0.45, 0.7):
-        cells = cells_from_margins(m_h, m_a, m_h * m_a + r * np.sqrt(m_h * (1 - m_h) * m_a * (1 - m_a)))
-        sim = rng.multinomial(2_000_000, cells) / 2_000_000
-        mc.append(dict(rho=r, simulated_gain=(1 - sim[3]) - (1 - (sim[2] + sim[3])), formula_gain=gain_either(r, m_h, m_a)))
+    n_sim = 2_000_000
+    for r_lat in (0.0, 0.3, 0.7, 0.9):
+        z_h = rng.standard_normal(n_sim)
+        z_a = r_lat * z_h + np.sqrt(1 - r_lat ** 2) * rng.standard_normal(n_sim)
+        miss_h, miss_a = z_h < norm.ppf(m_h), z_a < norm.ppf(m_a)
+        q_th = multivariate_normal([0, 0], [[1, r_lat], [r_lat, 1]]).cdf([norm.ppf(m_h), norm.ppf(m_a)])
+        phi_th = rho_from_margins(m_h, m_a, q_th)
+        mc.append(dict(latent_r=r_lat, phi=phi_th, simulated_gain=float((miss_h & ~miss_a).mean()),
+                       formula_gain=gain_either(phi_th, m_h, m_a)))
     out["monte_carlo"] = mc
 
     os.makedirs("results", exist_ok=True)
@@ -172,6 +181,8 @@ def main():
         print(f"  {k:24s} {v['rho']:.3f}  ({v['lo']:.3f}-{v['hi']:.3f})  I2={v['I2']:.0%}")
     t = out["two_radiologists"]
     print(f"Two radiologists (Salim): phi={t['phi']:.3f} ({t['ci'][0]:.2f}-{t['ci'][1]:.2f}), tetrachoric={t['tetrachoric']:.2f}")
+    print(f"  second radiologist: gain {t['gain_independent']*100:.1f} vs {t['gain_observed']*100:.1f} points; "
+          f"{t['share_of_gain_lost']:.0%} of predicted gain lost")
     s = out["salim"]
     print(f"Salim: independence predicts {s['sens_if_independent']:.1%}; gain {s['gain_independent']*100:.1f} vs "
           f"{s['gain_observed']*100:.1f} points; {s['share_of_gain_lost']:.0%} of predicted gain lost")
@@ -179,7 +190,7 @@ def main():
     print(f"95% arbiter gain: {s['arbiter95_gain_independent']*100:.1f} vs {s['arbiter95_gain_observed']*100:.1f} points")
     print(f"Break-even AI accuracy (very experienced reader, 80% alone): {out['break_even_very_experienced_80pct']:.4f}")
     for m in mc:
-        print(f"Monte Carlo rho={m['rho']:.2f}: simulated gain {m['simulated_gain']:.4f}, formula {m['formula_gain']:.4f}")
+        print(f"Code check, latent r={m['latent_r']:.1f} (phi={m['phi']:.2f}): simulated gain {m['simulated_gain']:.4f}, formula {m['formula_gain']:.4f}")
 
 
 if __name__ == "__main__":
